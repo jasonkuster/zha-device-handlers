@@ -415,6 +415,7 @@ class HueSegmentCountNumber(BaseNumber, ZclPlatformEntity):
         manufacturer="Philips",
     )
     .replaces(PhilipsHueLightCluster, endpoint_id=11)
+    .replaces_entity(HueLight, HueEffectLight, endpoint_id=11)
     .add_to_registry()
 )
 
@@ -464,6 +465,7 @@ class HueSegmentCountNumber(BaseNumber, ZclPlatformEntity):
     .applies_to(SIGNIFY, "915005987201")
     .applies_to(SIGNIFY, "915005987501")
     .applies_to(SIGNIFY, "915005987601")
+    .applies_to(PHILIPS, "915005987601")
     .applies_to(SIGNIFY, "915005987701")
     .applies_to(SIGNIFY, "915005987801")
     .applies_to(SIGNIFY, "929003479601")
@@ -473,6 +475,7 @@ class HueSegmentCountNumber(BaseNumber, ZclPlatformEntity):
         manufacturer="Philips",
     )
     .replaces(PhilipsHueLightCluster, endpoint_id=11)
+    .replaces_entity(HueLight, HueEffectLight, endpoint_id=11)
     .add_to_registry()
 )
 
@@ -592,11 +595,13 @@ class HueSegmentCountNumber(BaseNumber, ZclPlatformEntity):
 (
     QuirkBuilder()
     .applies_to(PHILIPS, "1746330P7")
+    .applies_to(PHILIPS, "1746330V7")
     .friendly_name(
         model="Hue Appear Outdoor wall light",
         manufacturer="Philips",
     )
     .replaces(PhilipsHueLightCluster, endpoint_id=11)
+    .replaces_entity(HueLight, HueEffectLight, endpoint_id=11)
     .add_to_registry()
 )
 
@@ -638,6 +643,10 @@ lcx004.add_to_registry()
     QuirkBuilder()
     .applies_to(SIGNIFY, "LCA007")
     .applies_to(SIGNIFY, "LCE001")
+    .applies_to(SIGNIFY, "LCD007")
+    .applies_to(SIGNIFY, "LCA013")
+    .applies_to(PHILIPS, "929003089301")
+    .applies_to(PHILIPS, "1743830V7")
     .replaces(PhilipsHueLightCluster, endpoint_id=11)
     .replaces_entity(HueLight, HueEffectLight, endpoint_id=11)
     .add_to_registry()
