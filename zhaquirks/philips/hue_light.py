@@ -1,6 +1,7 @@
 """Philips Hue devices."""
 
-from typing import Any, Final
+from collections.abc import Collection
+from typing import Any, Final, NamedTuple
 
 from zha.application.helpers import safe_read
 from zha.application.platforms import (
@@ -17,7 +18,12 @@ from zha.application.platforms.light.const import (
     LightEntityFeature,
 )
 from zha.application.platforms.number import BaseNumber
-from zigpy.zcl import AttributeReadEvent, AttributeReportedEvent, AttributeUpdatedEvent
+from zigpy.zcl import (
+    AttributeReadEvent,
+    AttributeReportedEvent,
+    AttributeUpdatedEvent,
+    Cluster,
+)
 
 from zhaquirks.builder import QuirkBuilder
 from zhaquirks.philips import (
@@ -36,6 +42,14 @@ HUE_EFFECTS: Final = {
     for effect in HueEffectType
     if effect is not HueEffectType.NoEffect
 }
+
+
+class HueGroupEffectCommand(NamedTuple):
+    """A Hue server command for the ZHA light group dispatcher."""
+
+    cluster: Cluster
+    command_id: int
+    payload: dict[str, Any]
 
 
 class HueEffectLight(HueLight):
@@ -128,6 +142,68 @@ class HueEffectLight(HueLight):
             only_cache=False,
         )
 
+    @property
+    def group_effects(self) -> Collection[str]:
+        """Return built-in effects that can be sent to a group."""
+        return HUE_EFFECTS.keys()
+
+    def group_effect_command(
+        self,
+        effect: str,
+        *,
+        transition: float | None = None,
+        brightness: int | None = None,
+        color_temp: int | None = None,
+        xy_color: tuple[float, float] | None = None,
+    ) -> HueGroupEffectCommand | None:
+        """Return a group command for a firmware-native Hue effect."""
+        if effect == EFFECT_OFF:
+            update = HueLightUpdate(effect_type=HueEffectType.NoEffect)
+        elif effect in HUE_EFFECTS:
+            update = self._build_effect_update(
+                effect,
+                transition=transition,
+                brightness=brightness,
+                color_temp=color_temp,
+                xy_color=xy_color,
+            )
+        else:
+            return None
+
+        return HueGroupEffectCommand(
+            cluster=self._hue_cluster,
+            command_id=PhilipsHueLightCluster.ServerCommandDefs.multicolor.id,
+            payload={"data": update, "manufacturer": 0x100B},
+        )
+
+    def _build_effect_update(
+        self,
+        effect: str | None,
+        *,
+        transition: float | None = None,
+        brightness: int | None = None,
+        color_temp: int | None = None,
+        xy_color: tuple[float, float] | None = None,
+    ) -> HueLightUpdate | None:
+        if effect in HUE_EFFECTS:
+            update = HueLightUpdate(on_off=True, effect_type=HUE_EFFECTS[effect])
+        elif effect in self._GRADIENT_SCENES:
+            update = self._GRADIENT_SCENES[effect].replace(
+                on_off=True, effect_type=HueEffectType.NoEffect
+            )
+        else:
+            return None
+
+        if transition is not None:
+            update.fade_speed = int(10 * transition)
+        if brightness is not None:
+            update.brightness = min(254, brightness)
+        if color_temp is not None:
+            update.color_mirek = color_temp
+        if xy_color is not None:
+            update.color_xy = HueColorXY.from_xy(*xy_color)
+        return update
+
     async def async_turn_on(
         self,
         *,
@@ -139,14 +215,14 @@ class HueEffectLight(HueLight):
         xy_color: tuple[float, float] | None = None,
     ) -> None:
         """Turn the entity on."""
-        if effect in HUE_EFFECTS:
-            update = HueLightUpdate(on_off=True, effect_type=HUE_EFFECTS[effect])
-        elif effect in self._GRADIENT_SCENES:
-            # The gradient replaces any running effect
-            update = self._GRADIENT_SCENES[effect].replace(
-                on_off=True, effect_type=HueEffectType.NoEffect
-            )
-        else:
+        update = self._build_effect_update(
+            effect,
+            transition=transition,
+            brightness=brightness,
+            color_temp=color_temp,
+            xy_color=xy_color,
+        )
+        if update is None:
             if effect is not None and (
                 self._effect in HUE_EFFECTS or self._effect in self._GRADIENT_SCENES
             ):
@@ -164,20 +240,6 @@ class HueEffectLight(HueLight):
                 xy_color=xy_color,
             )
             return
-
-        # Turn on, set the color, and start the effect in a single update
-
-        if transition is not None:
-            update.fade_speed = int(10 * transition)
-
-        if brightness is not None:
-            update.brightness = min(254, brightness)
-
-        if color_temp is not None:
-            update.color_mirek = color_temp
-
-        if xy_color is not None:
-            update.color_xy = HueColorXY.from_xy(*xy_color)
 
         await self._hue_cluster.multicolor(data=update)
 

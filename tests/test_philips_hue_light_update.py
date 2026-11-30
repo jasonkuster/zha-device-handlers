@@ -1,8 +1,12 @@
 """Tests for the Philips Hue combined light update format."""
 
+from unittest.mock import Mock
+
 import pytest
 import zigpy.types as t
 
+from zhaquirks.philips import PhilipsHueLightCluster
+from zhaquirks.philips.hue_light import HueEffectLight
 from zhaquirks.philips.hue_light_update import (
     GRADIENT_MAX_X,
     GRADIENT_MAX_Y,
@@ -163,3 +167,28 @@ def test_color_xy_conversion() -> None:
 def test_encode_effect_duration(milliseconds: int, encoded: int) -> None:
     """Test encoding timed effect durations."""
     assert encode_effect_duration((milliseconds + 500) // 1000) == encoded
+
+
+@pytest.mark.parametrize(
+    ("effect", "frame"),
+    [
+        ("fireplace", "33000150040002"),
+        ("off", "200000"),
+        ("colorloop", None),
+        ("arctic_aurora", None),
+    ],
+)
+def test_group_effect_command(effect: str, frame: str | None) -> None:
+    """Build Hue manufacturer commands for native effects and explicit clear."""
+    light = object.__new__(HueEffectLight)
+    hue_cluster = Mock(spec=PhilipsHueLightCluster)
+    light._hue_cluster = hue_cluster
+
+    request = light.group_effect_command(effect, brightness=80, transition=0.4)
+    if frame is None:
+        assert request is None
+    else:
+        assert request.cluster is hue_cluster
+        assert request.command_id == 0
+        assert request.payload["manufacturer"] == 0x100B
+        assert request.payload["data"].serialize() == bytes.fromhex(frame)
